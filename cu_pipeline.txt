@@ -1,0 +1,52 @@
+F32a-neumann-pipeline-2: Control Unit (hardwired)
+
+  IF stage (fetch) latch_IR                                                                      ┌──────────────────────┐
+                   ┌─────────┐       ┌──────────────┐                                            │                      │
+       P ───┬─────►│ IR_addr ├──────►│              │ offset                                     │                      │
+            │      └─────────┘       │ P − IR_addr  ├───┐                                        │                      │
+            └───────────────────────►│              │   │                                        │                      │
+                                     └──────────────┘   │               IR                       │                      │
+                                                        │               ▼                        │        Lc_IF         │
+                                                        │      ┌────────────┐   opcode           │                      ├─────► Lc_IF → fetch / issue
+                                                        │      │   MUX_OP   ├─┬─────────────────►│ combinational logic  │         latch_IR, latch_ARG
+                                                        │      └────────────┘ ▼   dout[0] ──────►│                      │         latch_V, sel_V
+                                                        │      sel = offset ┌──────────┐ ir_hit  │                      │         sel_ADDR = P / P+1, oe
+                                                        └──────────────────►│          ├────────►│                      │         sel_DOUT = RAM
+                                                                            │  HIT_IR  │ ir_P    │                      │         latch_OPE, sel_OPE
+                                                                            │          ├────────►│                      │         latch_ARGE, sel_ARGE
+                                        ┌─────────┐          latch_V        └──────────┘         └──────────────────────┘         latch_P, sel_P = P+len
+                             ┌───┐      │         │          ┌──────────┐     ▲                      ▲       ▲        ▲           len
+                             │ 1 ├─────►│         │          │          │     │                      │       │        │
+                             └───┘      │  MUX_V  ├─────────►│  ARG_V   ├─────┘                      │ fin   │ mem_EX │ taken
+                             ┌───┐      │         │          │          │                            │       │        │
+                             │ 0 ├─────►│         │          └──────────┘                            │       │        │
+                             └───┘      └─────────┘                                              ┌───┴───────┴────────┴─┐
+                                        sel_V                                                    │                      │
+─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─│                      │
+  EX stage (execute)                      ┌─────────┐                                            │                      │
+                               opcode ───►│         │        latch_OPE                           │                      │
+                                          │         │        ┌──────────┐       OP_EX            │                      │
+                              dout[0] ───►│ MUX_OPE ├───────►│  OP_EX   ├───────────────────────►│                      │
+                             ┌─────┐      │         │        └──────────┘                        │                      │
+                             │ nop ├─────►│         │   IF/EX register          from DataPath    │                      │
+                             └─────┘      └─────────┘                                            │                      │
+                                                                                        Z ──────►│                      │
+                                          sel_OPE                                                │                      │
+                                                                                        N ──────►│        Lc_EX         │
+                                                                                                 │                      ├─────► Lc_EX → execute (DataPath)
+                                                                                      R=0 ──────►│ combinational logic  │         latch_T/S/A/B/R/C/EAM
+                                                                                                 │                      │         latch_SP, latch_RSP, clr_C
+                                                                                        C ──────►│                      │         sel_T/S/A/R/DIN/DOUT
+                                                                                                 │                      │         sel_ADDR, sel_SP, sel_RSP
+                                                                                      EAM ──────►│                      │         latch_P, sel_P = ARG_EX / R
+                                                                                                 │                      │         op, c_in
+                                                                                    eq_80 ──────►│                      │         oe, wr_ram, wr_out
+                                                                                                 │                      │         latch_step, sel_step, halt
+                                        sel_step                                    eq_84 ──────►│                      │
+                             ┌───┐      ┌──────────┐         latch_step                          │                      │
+                             │ 0 ├─────►│ MUX_step │         ┌──────────┐       step             │                      │
+                             └───┘   ┌─►│          ├────────►│   step   ├─────┬─────────────────►│                      │
+                                     │  └──────────┘         └──────────┘     │                  └──────────────────────┘
+                                     │                       ┌──────────┐     │
+                                     └───────────────────────┤    +1    │◄────┘
+                                                             └──────────┘
